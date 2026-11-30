@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, delay, map, of, shareReplay } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { BRAND } from '../brand';
-import { cleanFeedFlat } from '../data/feed';
+import { cleanFeedFlat, mergeFeedSocieties, withFlatPhotos } from '../data/feed';
 import { SOCIETIES } from '../data/rent.data';
 import { VENTURES } from '../data/sale.data';
 import { RentalFlat, Society } from '../models/rent.models';
@@ -12,7 +12,7 @@ import { AvailabilityAlert, Enquiry, EnquiryResult, ListingReport } from '../mod
 import { MockDbService } from '../mock/mock-db.service';
 
 /** What the Google Sheet's Apps Script web app returns (approved rows only). */
-interface ListingsFeed { updatedAt: string; flats: Partial<RentalFlat>[]; }
+interface ListingsFeed { updatedAt: string; flats: Partial<RentalFlat>[]; societies?: Partial<Society>[]; }
 
 /**
  * Single place that provides all listing data.
@@ -32,12 +32,22 @@ export class PropertyService {
   private latency = 120;
 
   /** Fetched once per visit and shared by every page. A failed fetch shows no listings rather than breaking the site. */
-  private feed$: Observable<RentalFlat[]> | null = environment.listingsFeedUrl
+  private feedData$: Observable<{ flats: RentalFlat[]; societies: Society[] }> | null = environment.listingsFeedUrl
     ? this.http.get<ListingsFeed>(environment.listingsFeedUrl).pipe(
-        map(f => (f.flats ?? []).map(cleanFeedFlat).filter((x): x is RentalFlat => !!x)),
-        catchError(() => of([] as RentalFlat[])),
+        map(f => {
+          // societies added in the sheet's "Societies" tab count too, not only the ones built into the site
+          const merged = mergeFeedSocieties(f.societies);
+          const flats = (f.flats ?? []).map(x => cleanFeedFlat(x, merged)).filter((x): x is RentalFlat => !!x);
+          const societies = withFlatPhotos(merged, flats);
+          this.knownSocieties = societies;
+          return { societies, flats };
+        }),
+        catchError(() => of({ flats: [] as RentalFlat[], societies: SOCIETIES })),
         shareReplay(1))
     : null;
+  private feed$: Observable<RentalFlat[]> | null = this.feedData$ ? this.feedData$.pipe(map(d => d.flats)) : null;
+  /** Built-in societies plus, once the live feed has loaded, the sheet's own — for synchronous name lookups. */
+  private knownSocieties: Society[] = SOCIETIES;
 
   /** True when leads can't be stored anywhere and go to WhatsApp instead. */
   readonly leadsViaWhatsApp = !!environment.listingsFeedUrl;
@@ -47,14 +57,18 @@ export class PropertyService {
   /** GET /api/rent/societies */
   getSocieties(): Observable<Society[]> {
     // live feed: only societies that actually have a flat right now — no empty pins on the map
-    if (this.feed$) return this.getFlats().pipe(map(fl => SOCIETIES.filter(s => fl.some(f => f.societyId === s.id))));
+    if (this.feedData$) return this.feedData$.pipe(map(d => {
+      const live = d.flats.filter(f => f.availability !== 'rented');
+      return d.societies.filter(s => live.some(f => f.societyId === s.id));
+    }));
     return this.mock ? of(SOCIETIES).pipe(delay(this.latency))
       : this.http.get<Society[]>(`${this.api}/rent/societies`);
   }
 
   /** GET /api/rent/societies/{id} */
   getSociety(id: string): Observable<Society | undefined> {
-    return this.mock || this.feed$ ? of(SOCIETIES.find(s => s.id === id)).pipe(delay(this.latency))
+    if (this.feedData$) return this.feedData$.pipe(map(d => d.societies.find(s => s.id === id)));
+    return this.mock ? of(SOCIETIES.find(s => s.id === id)).pipe(delay(this.latency))
       : this.http.get<Society>(`${this.api}/rent/societies/${id}`);
   }
 
@@ -139,5 +153,5 @@ export class PropertyService {
   }
 
   /* -------- synchronous helpers (dummy data only, used for small lookups) -------- */
-  societyName(id: string) { return SOCIETIES.find(s => s.id === id)?.name ?? ''; }
+  societyName(id: string) { return this.knownSocieties.find(s => s.id === id)?.name ?? ''; }
 }

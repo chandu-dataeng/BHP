@@ -89,7 +89,7 @@ export class SocietyDialogComponent {
 
   /** One row per BHK type: grey when none available, green for most, amber for the largest type. */
   readonly rows = computed(() => {
-    const types = [...new Set([...this.society().bhkTypes, ...this.flats().map(f => f.bhk)])].sort();
+    const types = [...new Set([...this.society().bhkTypes, ...this.flats().map(f => f.bhk)])].sort((a, b) => a - b);
     const maxType = Math.max(...types);
     return types.map(bhk => {
       const list = this.flats().filter(f => f.bhk === bhk);

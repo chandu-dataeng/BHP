@@ -8,6 +8,15 @@ export type TenantType = 'Family Only' | 'Bachelors Only' | 'Both Allowed';
  */
 export type AvailabilityState = 'available' | 'on_hold' | 'rented' | 'unknown';
 
+/**
+ * What the owner / agent said about vacancy when submitting the flat (the form's "Availability" question).
+ * now → vacant today · date → from `availableFrom` · soon → vacating, no date yet · occupied → not listed publicly.
+ */
+export type AvailabilityType = 'now' | 'soon' | 'date' | 'occupied';
+
+/** BHK types tenants can filter by. 2.5 = 2 bedrooms + a study / small room. */
+export const BHK_OPTIONS = [1, 2, 2.5, 3, 4, 5];
+
 export type Facing = 'East' | 'West' | 'North' | 'South' | 'North-East' | 'North-West' | 'South-East' | 'South-West';
 
 /** A gated community / apartment society shown as a pin on the Rent map. */
@@ -42,7 +51,7 @@ export interface RentalFlat {
   id: string;
   code: string;              // BHP Property ID, e.g. FF-001245 — quote it when contacting us
   societyId: string;
-  bhk: number;
+  bhk: number;               // 1, 2, 2.5, 3, 4, 5
   title: string;
   rent: number;              // per month
   maintenance: number;       // per month
@@ -60,6 +69,11 @@ export interface RentalFlat {
   propertyAge: string;       // e.g. "New (1-3 years)"
   parking: string;           // e.g. "1 Covered"
   petsAllowed: boolean;
+  /** Owner decides per tenant ("Case-by-case"). When true, petsAllowed is false. */
+  petsCaseByCase?: boolean;
+  /** Furnishing items with quantities, as the owner listed them ("3 AC, 3 Geysers, 5 Fans…"). */
+  furnishingItems?: string;
+  availabilityType?: AvailabilityType;
   verified: boolean;         // physically inspected by the BHP team
   availability: AvailabilityState;
   lastVerifiedAt: string | null;  // ISO datetime of the last availability confirmation

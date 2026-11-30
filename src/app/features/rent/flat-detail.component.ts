@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { DatePipe, Location } from '@angular/common';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { filter, switchMap } from 'rxjs';
 import { PropertyService } from '../../core/services/property.service';
@@ -8,6 +9,7 @@ import { SavedService } from '../../core/services/saved.service';
 import { ToastService } from '../../core/services/toast.service';
 import { RentalFlat, Society } from '../../core/models/rent.models';
 import { alternativesFor } from '../../core/matching/matching';
+import { videoEmbedUrl } from '../../core/data/video';
 import { AvailabilityComponent } from '../../shared/components/availability/availability.component';
 import { ReportDialogComponent } from '../../shared/components/report-dialog/report-dialog.component';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
@@ -33,6 +35,7 @@ export class FlatDetailComponent {
   private location = inject(Location);
   readonly saved = inject(SavedService);
   private toast = inject(ToastService);
+  private sanitizer = inject(DomSanitizer);
 
   readonly flat = toSignal(toObservable(this.id).pipe(switchMap(id => this.api.getFlat(id))));
   readonly society = toSignal(toObservable(this.flat).pipe(
@@ -52,6 +55,16 @@ export class FlatDetailComponent {
   });
   readonly reportOpen = signal(false);
 
+  /** YouTube / Drive walkthrough → player URL. Safe to trust: videoEmbedUrl() rebuilds it from the video id only. */
+  readonly videoEmbed = computed<SafeResourceUrl | null>(() => {
+    const src = videoEmbedUrl(this.flat()?.videoUrl);
+    return src ? this.sanitizer.bypassSecurityTrustResourceUrl(src) : null;
+  });
+  /** A video link we can't embed (another site) is still offered as a plain link. */
+  readonly videoLink = computed(() => { const v = this.flat()?.videoUrl; return v && !this.videoEmbed() && /^https?:\/\//i.test(v) ? v : null; });
+
+  scrollToVideo() { document.getElementById('video-tour')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
   readonly tabs = computed<GalleryTab[]>(() => {
     const f = this.flat(); const s = this.society();
     return [
@@ -69,17 +82,23 @@ export class FlatDetailComponent {
       { icon: 'tag', label: 'Property Code', value: f.code, copy: true },
       { icon: 'payments', label: 'Rent', value: this.inr(f.rent) + ' / month', strong: true },
       { icon: 'build', label: 'Maintenance', value: this.inr(f.maintenance) + ' / month' },
-      { icon: 'event', label: 'Available From', value: new Date(f.availableFrom).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) },
+      { icon: 'event', label: 'Available From', value: f.availabilityType === 'soon' ? 'Available soon — ask for the date'
+        : f.availabilityType === 'now' || new Date(f.availableFrom) <= new Date() ? 'Immediately'
+        : new Date(f.availableFrom).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) },
       { icon: 'chair', label: 'Furnishing', value: f.furnishing },
       { icon: 'explore', label: 'Facing', value: f.facing },
       { icon: 'layers', label: 'Floor', value: `${f.floor} of ${f.totalFloors}` },
       { icon: 'group', label: 'Family / Bachelors', value: f.tenantType, pill: true },
-      { icon: 'account_balance_wallet', label: 'Deposit', value: `${this.inr(f.deposit)} (${f.depositMonths} months)` },
+      { icon: 'account_balance_wallet', label: 'Deposit', value: f.deposit ? `${this.inr(f.deposit)} (${f.depositMonths} months)` : 'Ask us' },
       { icon: 'local_parking', label: 'Parking', value: f.parking },
-      { icon: 'pets', label: 'Pets', value: f.petsAllowed ? 'Allowed' : 'Not allowed' },
+      { icon: 'pets', label: 'Pets', value: f.petsCaseByCase ? 'Case-by-case (owner decides)' : f.petsAllowed ? 'Allowed' : 'Not allowed' },
       { icon: 'calendar_month', label: 'Property Age', value: f.propertyAge },
-    ];
+    ].filter(k => k.value);   // details the owner didn't give (facing, parking, age…) are left out, not shown blank
   });
+
+  /** "3 AC, 3 Geysers, 5 Fans" → ['3 AC', '3 Geysers', '5 Fans'] for the inventory chips. */
+  readonly furnishingItems = computed(() =>
+    (this.flat()?.furnishingItems ?? '').split(/[,\n;•]+/).map(s => s.trim().replace(/^[-*]\s*/, '')).filter(Boolean));
 
   private inr(v: number) { return '₹' + new Intl.NumberFormat('en-IN').format(v); }
 

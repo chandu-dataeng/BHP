@@ -116,9 +116,9 @@ export class MockDbService {
     };
   }
 
-  /** Listings a tenant can browse: published and not rented. */
+  /** Listings a tenant can browse: published, not rented, and not reported "Occupied" by the owner. */
   readonly publicFlats = computed(() => this.state().properties
-    .filter(r => r.status === 'published' && r.availability !== 'rented')
+    .filter(r => r.status === 'published' && r.availability !== 'rented' && r.flat.availabilityType !== 'occupied')
     .map(MockDbService.toPublicFlat));
 
   /** A single listing by public route id. Rented / suspended ones stay reachable so old links don't dead-end. */

@@ -7,7 +7,8 @@ import { SOURCE_TYPE_LABEL } from '../../../core/admin/admin.models';
 import { DuplicateMatch } from '../../../core/admin/duplicates';
 import { MIN_PHOTOS } from '../../../core/admin/publish-rules';
 import { Extracted, PropertyExtraction, extractProperty } from '../../../core/ai/text-extract';
-import { Facing, Furnishing, TenantType } from '../../../core/models/rent.models';
+import { AvailabilityType, BHK_OPTIONS, Facing, Furnishing, TenantType } from '../../../core/models/rent.models';
+import { AVAILABILITY_TYPE_LABEL } from '../../../core/admin/bulk-import';
 import { ToastService } from '../../../core/services/toast.service';
 import { InrPipe } from '../../../shared/pipes/inr.pipe';
 import { ADMIN_UI } from '../ui';
@@ -82,7 +83,7 @@ type Step = 0 | 1 | 2 | 3 | 4;
           <div class="field"><label>Tower / block *</label><input class="input" [(ngModel)]="f.tower" [class.hl]="hl('tower')"></div>
           <div class="field"><label>Flat no. *</label><input class="input" [(ngModel)]="f.flatNo" [class.hl]="hl('flatNo')"></div>
           <div class="field"><label>BHK *</label>
-            <select class="input" [(ngModel)]="f.bhk" [class.hl]="hl('bhk')">@for (b of [1,2,3,4,5]; track b) { <option [ngValue]="b">{{ b }} BHK</option> }</select></div>
+            <select class="input" [(ngModel)]="f.bhk" [class.hl]="hl('bhk')">@for (b of bhkOptions; track b) { <option [ngValue]="b">{{ b }} BHK</option> }</select></div>
           <div class="field"><label>Area (sq.ft) *</label><input class="input" type="number" [(ngModel)]="f.areaSqft" [class.hl]="hl('areaSqft')"></div>
           <div class="field"><label>Floor</label><input class="input" type="number" [(ngModel)]="f.floor" [class.hl]="hl('floor')"></div>
           <div class="field"><label>Total floors</label><input class="input" type="number" [(ngModel)]="f.totalFloors"></div>
@@ -103,7 +104,15 @@ type Step = 0 | 1 | 2 | 3 | 4;
               <button class="ph add" (click)="f.photos = f.photos + 1" title="Add photo (demo)"><span class="icon sm">add_a_photo</span></button>
               @if (f.photos) { <button class="link" (click)="f.photos = f.photos - 1">remove</button> }
             </div></div>
-          <div class="field chk-f"><label><input type="checkbox" [(ngModel)]="f.petsAllowed"> Pets allowed</label></div>
+          <div class="field"><label>Pets</label>
+            <select class="input" [ngModel]="petsValue()" (ngModelChange)="setPets($event)">
+              <option value="No">No</option><option value="Yes">Yes</option><option value="Case-by-case">Case-by-case</option></select></div>
+          <div class="field"><label>Availability</label>
+            <select class="input" [(ngModel)]="f.availabilityType">
+              <option [ngValue]="undefined">—</option>
+              @for (a of availabilityTypes; track a.value) { <option [ngValue]="a.value">{{ a.label }}</option> }</select></div>
+          <div class="field span4"><label>Furnishing inventory <small class="muted">(items with quantities, e.g. 3 AC, 3 Geysers, 5 Fans)</small></label>
+            <textarea class="input" rows="2" [(ngModel)]="f.furnishingItems"></textarea></div>
           <div class="field span4"><label>Description <small class="muted">(optional — a standard one is generated)</small></label>
             <textarea class="input" rows="2" [(ngModel)]="f.description"></textarea></div>
         </div>
@@ -274,6 +283,10 @@ export class PropertyWizardComponent {
   readonly furnishings: Furnishing[] = ['Furnished', 'Semi Furnished', 'Unfurnished'];
   readonly facings: Facing[] = ['East', 'West', 'North', 'South', 'North-East', 'North-West', 'South-East', 'South-West'];
   readonly tenantTypes: TenantType[] = ['Both Allowed', 'Family Only', 'Bachelors Only'];
+  readonly bhkOptions = BHK_OPTIONS;
+  readonly availabilityTypes = (Object.entries(AVAILABILITY_TYPE_LABEL) as [AvailabilityType, string][]).map(([value, label]) => ({ value, label }));
+  petsValue() { return this.f.petsCaseByCase ? 'Case-by-case' : this.f.petsAllowed ? 'Yes' : 'No'; }
+  setPets(v: string) { this.f.petsAllowed = v === 'Yes'; this.f.petsCaseByCase = v === 'Case-by-case'; }
   readonly minPhotos = MIN_PHOTOS;
 
   readonly step = signal<Step>(0);

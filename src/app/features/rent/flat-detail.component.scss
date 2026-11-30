@@ -9,3 +9,13 @@
     img { width: 80px; height: 64px; border-radius: 8px; object-fit: cover; flex: none; }
     small { display: block; font-size: 12px; margin-top: 2px; } }
 }
+.avail { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.inv-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px;
+  li { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--bg, #f4f6fa); border: 1px solid var(--border); }
+}
+.vid-btn { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 2px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: #fff; color: var(--red, #e53935); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: none;
+  &:hover { border-color: currentColor; } }
+.video-tour { margin-top: 20px; max-width: 900px;
+  .player { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; } }

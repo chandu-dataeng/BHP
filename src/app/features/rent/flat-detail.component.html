@@ -49,7 +49,10 @@
         </div>
         <h1>{{ f.title }}</h1>
         <p class="muted addr">{{ society()?.name }}, {{ society()?.locality }}, Hyderabad</p>
-        <div class="avail"><app-availability [flat]="f" variant="banner" /></div>
+        @if (videoEmbed()) { <button class="vid-btn" (click)="scrollToVideo()"><span class="icon sm fill">play_circle</span> Watch video tour</button> }
+        @if (videoLink(); as v) { <a class="vid-btn" [href]="v" target="_blank" rel="noopener"><span class="icon sm fill">play_circle</span> Watch video tour</a> }
+        <div class="avail"><app-availability [flat]="f" variant="banner" />
+          @if (f.availabilityType === 'soon') { <span class="badge badge-amber"><span class="icon xs">schedule</span> Available soon</span> }</div>
 
         <div class="stats">
           <div><span class="icon">bed</span><b>{{ f.bhk }}</b><small>Bedrooms</small></div>
@@ -71,6 +74,14 @@
       </div>
     </div>
 
+    @if (videoEmbed(); as v) {
+      <section class="card pad video-tour" id="video-tour">
+        <h3 class="card-title"><span class="icon">smart_display</span> Video Tour</h3>
+        <div class="player"><iframe [src]="v" title="Video tour of the flat" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      </section>
+    }
+
     <!-- Detail sections (reference screen ④ bottom row) -->
     <div class="sections">
       <section class="card kd">
@@ -86,6 +97,13 @@
           </div>
         }
       </section>
+
+      @if (furnishingItems().length) {
+        <section class="card pad inv">
+          <h3 class="card-title"><span class="icon">chair</span> Furnishing Inventory</h3>
+          <ul class="inv-list">@for (it of furnishingItems(); track $index) { <li>{{ it }}</li> }</ul>
+        </section>
+      }
 
       <div class="col">
         <app-contact-card [listingType]="'rent'" [listingId]="f.code" [listingTitle]="f.title + ' in ' + (society()?.name ?? '')" />

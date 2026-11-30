@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PropertyService } from '../../core/services/property.service';
-import { Furnishing, RentalFlat, Society } from '../../core/models/rent.models';
+import { BHK_OPTIONS, Furnishing, RentalFlat, Society } from '../../core/models/rent.models';
 import { EMPTY_REQUIREMENT, TenantRequirement, matchFlats } from '../../core/matching/matching';
 import { extractRequirement } from '../../core/ai/text-extract';
 import { totalMonthly } from '../../core/policy/availability';
@@ -49,7 +49,7 @@ import { EnquiryDialogComponent } from '../../shared/components/enquiry-dialog/e
 
           <label class="lbl">BHK</label>
           <div class="chips">
-            @for (b of [1, 2, 3, 4]; track b) {
+            @for (b of bhkOptions; track b) {
               <button class="chip" [class.active]="req().bhk.includes(b)" (click)="toggle('bhk', b)">{{ b }} BHK</button>
             }
           </div>
@@ -196,6 +196,7 @@ import { EnquiryDialogComponent } from '../../shared/components/enquiry-dialog/e
   `,
 })
 export class MatchComponent {
+  readonly bhkOptions = BHK_OPTIONS.filter(b => b <= 4);
   private api = inject(PropertyService);
   private flats = toSignal(this.api.getFlats(), { initialValue: [] as RentalFlat[] });
   private societies = toSignal(this.api.getSocieties(), { initialValue: [] as Society[] });

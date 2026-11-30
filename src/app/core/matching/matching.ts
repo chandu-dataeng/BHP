@@ -48,7 +48,7 @@ export function hardFailures(req: TenantRequirement, f: RentalFlat, s: Society):
     if (cost > req.budget) failed.push(`${req.budgetType === 'total' ? 'Total' : 'Rent'} ${inr(cost)} is over budget`);
   }
   if (req.parkingRequired && !/covered|open|\d/i.test(f.parking)) failed.push('No parking');
-  if (req.petsRequired && !f.petsAllowed) failed.push('Pets not allowed');
+  if (req.petsRequired && !f.petsAllowed && !f.petsCaseByCase) failed.push('Pets not allowed');
   if (req.tenantType && req.tenantType !== 'Both Allowed' && f.tenantType !== 'Both Allowed' && f.tenantType !== req.tenantType) {
     failed.push(f.tenantType);
   }
@@ -78,7 +78,7 @@ export function matchFlats(req: TenantRequirement, flats: RentalFlat[], societie
     if (req.bhk.length) reasons.push(`${flat.bhk} BHK`);
     if (req.localities.length) reasons.push(`In ${society.locality}`);
     if (req.parkingRequired) reasons.push(`Parking: ${flat.parking}`);
-    if (req.petsRequired) reasons.push('Pets allowed');
+    if (req.petsRequired) reasons.push(flat.petsAllowed ? 'Pets allowed' : 'Pets: owner decides case-by-case');
 
     if (req.furnishing.length) {
       if (req.furnishing.includes(flat.furnishing)) { score += 12; reasons.push(flat.furnishing); }

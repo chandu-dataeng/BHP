@@ -1,7 +1,7 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { MockDbService, DbState } from '../mock/mock-db.service';
 import { makeFlat } from '../data/rent.data';
-import { Furnishing, Facing, RentalFlat, TenantType } from '../models/rent.models';
+import { AvailabilityType, Furnishing, Facing, RentalFlat, TenantType } from '../models/rent.models';
 import { AVAILABILITY_POLICY, freshness } from '../policy/availability';
 import { AuthService } from './auth.service';
 import { Permission } from './permissions';
@@ -43,6 +43,9 @@ export interface NewPropertyInput {
   parking: string;
   availableFrom: string;
   petsAllowed: boolean;
+  petsCaseByCase?: boolean;
+  furnishingItems?: string;
+  availabilityType?: AvailabilityType;
   description?: string;
   photos: number;                    // mock: number of photos "uploaded"
   images?: string[];                 // real photo URLs (bulk import) — replaces the mock photos when given
@@ -219,6 +222,9 @@ export class AdminService {
       ...(input.propertyAge ? { propertyAge: input.propertyAge } : {}),
       ...(input.floorPlan ? { floorPlan: input.floorPlan } : {}),
       ...(input.videoUrl ? { videoUrl: input.videoUrl } : {}),
+      ...(input.petsCaseByCase ? { petsCaseByCase: true, petsAllowed: false } : {}),
+      ...(input.furnishingItems ? { furnishingItems: input.furnishingItems } : {}),
+      ...(input.availabilityType ? { availabilityType: input.availabilityType } : {}),
     });
     flat.code = id;
     flat.images = input.images ?? flat.images.slice(0, Math.max(0, input.photos));
@@ -317,6 +323,7 @@ export class AdminService {
     assign('petsAllowed', p.petsAllowed); assign('description', p.description);
     assign('bathrooms', p.bathrooms); assign('balconies', p.balconies); assign('propertyAge', p.propertyAge);
     assign('floorPlan', p.floorPlan); assign('videoUrl', p.videoUrl);
+    assign('petsCaseByCase', p.petsCaseByCase); assign('furnishingItems', p.furnishingItems); assign('availabilityType', p.availabilityType);
     if (p.bhk !== undefined) f.title = `${p.bhk} BHK Apartment`;
     if (p.images) { f.images = p.images; changed.push('photos'); }
     if (p.depositMonths !== undefined) { f.depositMonths = p.depositMonths; f.deposit = f.rent * p.depositMonths; changed.push('deposit'); }
@@ -371,6 +378,8 @@ export class AdminService {
         case 'rent_changed':
           if (r.conflict) return 'Resolve the conflicting information first (see property page).';
           r.availability = 'available'; r.lastVerifiedAt = now; r.lastVerifiedBy = me;
+          // a confirmed-available flat is no longer "Occupied" as the form said — let it show publicly again
+          if (r.flat.availabilityType === 'occupied') r.flat.availabilityType = undefined;
           if (r.status === 'pending_verification') r.status = r.authorization.status === 'received' ? 'pending_approval' : 'pending_verification';
           if (v.result === 'rent_changed' && v.newRent !== r.flat.rent) {
             // never change the public price directly — a manager approves it

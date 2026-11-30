@@ -12,6 +12,6 @@ export const environment = {
    */
   googleOAuthClientId: '283237744071-4ki7ntupj1e8kii5mm0r291mmlqa01c6.apps.googleusercontent.com',
   /** Live listings feed (same as production) — clear it to see the demo data and BHP Admin imports instead. */
-  listingsFeedUrl: 'https://script.google.com/macros/s/AKfycbwTNkvRfv-dNnFyvqv255v_4r4GOKzbWzbRAPpyvawKqyZL3poieHfCL946sIG9-0OAJA/exec',
+  listingsFeedUrl: 'https://script.google.com/macros/s/AKfycbz0JYAwrLTqUB67as9wDl1HhC-1raKAMRZMuRPO4oChVv-f-Lwjm7Pm5pGEUiNqZLFzXQ/exec',
   adminEnabled: true,
 };

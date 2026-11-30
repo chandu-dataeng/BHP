@@ -12,7 +12,8 @@ export const MIN_PHOTOS = 3;
 export function publishChecklist(r: PropertyRecord, openDuplicates: number, now = Date.now()): Check[] {
   const f = r.flat;
   const missing = [
-    !f.bhk && 'BHK', !f.rent && 'rent', !f.maintenance && 'maintenance', !f.deposit && 'deposit', !f.areaSqft && 'area',
+    // deposit is not collected by the listing form any more — tenants are told to ask, so it is not required here
+    !f.bhk && 'BHK', !f.rent && 'rent', !f.maintenance && 'maintenance', !f.areaSqft && 'area',
     !r.tower && 'tower', !r.flatNo && 'flat no.',
   ].filter(Boolean) as string[];
   const auth = r.authorization;

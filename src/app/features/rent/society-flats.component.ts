@@ -42,7 +42,7 @@ export class SocietyFlatsComponent {
 
   readonly tabs = computed(() => {
     const s = this.society(); if (!s) return [];
-    const types = [...new Set([...s.bhkTypes, ...this.flats().map(f => f.bhk)])].sort();
+    const types = [...new Set([...s.bhkTypes, ...this.flats().map(f => f.bhk)])].sort((a, b) => a - b);
     return types.map(b => ({ bhk: b, count: this.flats().filter(f => f.bhk === b).length }));
   });
 

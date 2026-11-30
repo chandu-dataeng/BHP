@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PropertyService } from '../../core/services/property.service';
-import { BudgetType, Furnishing, RentalFlat, Society, TenantType } from '../../core/models/rent.models';
+import { BHK_OPTIONS, BudgetType, Furnishing, RentalFlat, Society, TenantType } from '../../core/models/rent.models';
 import { freshness, totalMonthly } from '../../core/policy/availability';
 import { MapComponent, MapMarker } from '../../shared/components/map/map.component';
 import { DropdownComponent } from '../../shared/components/dropdown/dropdown.component';
@@ -40,7 +40,7 @@ export class RentMapComponent {
   readonly tenant = signal<TenantType | null>(null);
   readonly verifiedOnly = signal(false);             // = availability confirmed within the freshness window
 
-  readonly bhkOptions = [1, 2, 3, 4];
+  readonly bhkOptions = BHK_OPTIONS.filter(b => b <= 4);
   readonly rentOptions = [20000, 30000, 40000, 60000, 80000];
   readonly furnishOptions: Furnishing[] = ['Furnished', 'Semi Furnished', 'Unfurnished'];
   readonly tenantOptions: TenantType[] = ['Family Only', 'Bachelors Only', 'Both Allowed'];
@@ -98,7 +98,7 @@ export class RentMapComponent {
   toggleIn<T>(sig: WritableSignal<T[]>, v: T) {
     sig.update(l => l.includes(v) ? l.filter(x => x !== v) : [...l, v]);
   }
-  bhkLabel() { return this.bhk().length ? [...this.bhk()].sort().join(', ') + ' BHK' : 'BHK'; }
+  bhkLabel() { return this.bhk().length ? [...this.bhk()].sort((a, b) => a - b).join(', ') + ' BHK' : 'BHK'; }
   rentLabel() { return this.maxRent() ? `Under ₹${this.maxRent()! / 1000}K${this.budgetType() === 'total' ? ' total' : ''}` : 'Budget'; }
   furnLabel() { return this.furnishing().length === 1 ? this.furnishing()[0] : this.furnishing().length ? `Furnishing (${this.furnishing().length})` : 'Furnishing'; }
 

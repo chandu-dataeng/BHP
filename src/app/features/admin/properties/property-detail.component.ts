@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { AdminService } from '../../../core/admin/admin.service';
 import { AuthService } from '../../../core/admin/auth.service';
 import { SOURCE_TYPE_LABEL, VERIFICATION_RESULT_LABEL } from '../../../core/admin/admin.models';
+import { AVAILABILITY_TYPE_LABEL } from '../../../core/admin/bulk-import';
 import { freshnessLabel } from '../../../core/policy/availability';
 import { ToastService } from '../../../core/services/toast.service';
 import { InrPipe } from '../../../shared/pipes/inr.pipe';
@@ -94,9 +95,12 @@ import { VerifyDialogComponent } from '../verification/verify-dialog.component';
               <dt>Deposit</dt><dd>{{ p.flat.deposit | inr }} ({{ p.flat.depositMonths }} months)</dd>
               <dt>Area · Facing</dt><dd>{{ p.flat.areaSqft }} sq.ft · {{ p.flat.facing }}</dd>
               <dt>Furnishing</dt><dd>{{ p.flat.furnishing }}</dd>
-              <dt>Tenants · Pets</dt><dd>{{ p.flat.tenantType }} · {{ p.flat.petsAllowed ? 'Pets OK' : 'No pets' }}</dd>
+              <dt>Tenants · Pets</dt><dd>{{ p.flat.tenantType }} · {{ p.flat.petsCaseByCase ? 'Pets case-by-case' : p.flat.petsAllowed ? 'Pets OK' : 'No pets' }}</dd>
+              @if (p.flat.furnishingItems) { <dt>Inventory</dt><dd>{{ p.flat.furnishingItems }}</dd> }
               <dt>Parking</dt><dd>{{ p.flat.parking }}</dd>
-              <dt>Available from</dt><dd>{{ p.flat.availableFrom | date: 'd MMM y' }}</dd>
+              <dt>Available from</dt><dd>{{ p.flat.availableFrom | date: 'd MMM y' }}
+                @if (p.flat.availabilityType) { · <span [class.warn]="p.flat.availabilityType === 'occupied'">{{ availabilityLabel[p.flat.availabilityType] }}</span> }
+                @if (p.flat.availabilityType === 'occupied') { <small class="muted">(hidden from FindFlat)</small> }</dd>
               <dt>Photos</dt><dd>{{ p.flat.images.length }}</dd>
             </dl>
           </div>
@@ -214,6 +218,7 @@ export class PropertyDetailComponent {
   readonly id = input.required<string>();
   readonly admin = inject(AdminService);
   readonly auth = inject(AuthService);
+  readonly availabilityLabel = AVAILABILITY_TYPE_LABEL;
   private toast = inject(ToastService);
   readonly resultLabel = VERIFICATION_RESULT_LABEL;
   readonly verifying = signal(false);

@@ -30,7 +30,7 @@ function amountNear(text: string, keyword: string): Extracted<number> | null {
 }
 
 function findBhk(text: string): Extracted<number> | null {
-  const m = text.match(/(\d)\s?(?:bhk|bed\s?room|bed)/i);
+  const m = text.match(/(\d(?:\.5)?)\s?(?:bhk|bed\s?room|bed)/i);
   return m ? { value: +m[1], confidence: 'high', evidence: m[0] } : null;
 }
 
@@ -132,7 +132,7 @@ export function extractRequirement(text: string, societies: Society[]): Requirem
   const req: TenantRequirement = { ...EMPTY_REQUIREMENT, localities: [], bhk: [], furnishing: [] };
   const found: string[] = [];
 
-  const bhks = [...text.matchAll(/(\d)\s?(?:bhk|bed)/gi)].map(m => +m[1]);
+  const bhks = [...text.matchAll(/(\d(?:\.5)?)\s?(?:bhk|bed)/gi)].map(m => +m[1]);
   if (bhks.length) { req.bhk = [...new Set(bhks)]; found.push(`${req.bhk.join(' or ')} BHK`); }
 
   req.localities = findLocalities(text, societies);

@@ -8,7 +8,7 @@
  */
 import { environment } from '../../../../environments/environment';
 import {
-  AUTH_METHODS, AUTH_STATUSES, COLUMNS, CellValue, ColKey, ColumnDef, FACINGS, FURNISHINGS, HEADER_INDEX, ImportContext,
+  AUTH_METHODS, AUTH_STATUSES, AVAILABILITY_TYPES, COLUMNS, PETS_OPTIONS, colLabel, CellValue, ColKey, ColumnDef, FACINGS, FURNISHINGS, HEADER_INDEX, ImportContext,
   ListName, NEED_LABEL, Need, RawRow, TENANT_TYPES, normHeader, recordToCells, societyOption, sourceOption,
 } from '../../../core/admin/bulk-import';
 import { PropertyRecord } from '../../../core/admin/admin.models';
@@ -215,6 +215,8 @@ function buildLists(ctx: ImportContext): ListCol[] {
     { name: 'facing', title: 'Facing', values: FACINGS },
     { name: 'tenantType', title: 'Tenants', values: TENANT_TYPES },
     { name: 'yesNo', title: 'Yes / No', values: ['Yes', 'No'] },
+    { name: 'pets', title: 'Pets', values: [...PETS_OPTIONS] },
+    { name: 'availability', title: 'Availability', values: Object.keys(AVAILABILITY_TYPES) },
     { name: 'authStatus', title: 'Authorization', values: [...AUTH_STATUSES] },
     { name: 'authMethod', title: 'Authorization Method', values: Object.keys(AUTH_METHODS) },
   ];
@@ -400,7 +402,7 @@ export async function readSpreadsheet(linkOrId: string): Promise<ReadResult> {
     if (rows.length > MAX_ROWS) throw new Error(`Too many rows — the limit is ${MAX_ROWS} per sheet. Split it into smaller sheets.`);
   }
 
-  const recognised = [...colKey.keys()].sort((a, b) => a - b).map(c => `${header[c]} → ${COLUMNS.find(x => x.key === colKey.get(c))!.header}`);
+  const recognised = [...colKey.keys()].sort((a, b) => a - b).map(c => `${header[c]} → ${colLabel(colKey.get(c)!)}`);
   const present = new Set(colKey.values());
   return {
     title: meta.properties.title, tab: tab.properties.title, recognised, rows,
