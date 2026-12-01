@@ -53,6 +53,7 @@ const Q = {
   agentCode: 'Agent Code',
   photos: 'Flat Photos',
   society: 'Gated Community Name & Location',
+  newSociety: 'Society not in the list? Type its name & location',
   towerFlat: 'Tower – Flat Number',
   ownerName: 'Owner Name',
   ownerPhone: 'Owner Contact Number',
@@ -73,6 +74,9 @@ const Q = {
   sideNote: 'Side Note',
   video: 'YouTube Link of the Flat',
 };
+
+/** Last choice of the society dropdown — the agent then types the name in the question below it. */
+const OTHER_SOCIETY = 'Other (not in list)';
 
 /** Form Availability answer → value the website understands. "Occupied" flats are never shown on the website. */
 const AVAILABILITY = { 'Available Now': 'now', 'Available Soon': 'soon', 'Occupied': 'occupied', 'Available from Specific Date': 'date' };
@@ -175,6 +179,7 @@ function setup() {
     PropertiesService.getScriptProperties().setProperty('FORM_ID', form.getId());
     ensureFacingQuestion_(form);
   });
+  step('Society dropdown in the form (A–Z from the Societies tab)', () => setupSocietyQuestion());
   step('Refresh website cache', () => clearCache());
 
   Logger.log(failed.length ? `Finished with ${failed.length} problem(s): ${failed.join(', ')}` : 'All done.');
@@ -204,6 +209,51 @@ function createForm() {
   Logger.log('Form (edit): ' + form.getEditUrl() + '\nForm (share): ' + form.getPublishedUrl());
 }
 
+/**
+ * Turns the form's society question into a dropdown filled A–Z from the Societies tab, with "Other (not in list)"
+ * last and a text question right below it for societies not in the list. Safe to run again.
+ * Google Forms has no searchable dropdown; on a computer, typing the first letters jumps to the society.
+ */
+function setupSocietyQuestion() {
+  const form = findForm_();
+  if (!form) throw new Error('No form is linked to this spreadsheet.');
+  const items = form.getItems();
+  const at = title => items.findIndex(i => norm_(i.getTitle()) === norm_(title));
+  let i = at(Q.society);
+  let list;
+  if (i >= 0 && items[i].getType() === FormApp.ItemType.LIST) list = items[i].asListItem();
+  else {
+    // a text (or other) question can't be changed into a dropdown — add the dropdown in its place, remove the old one
+    list = form.addListItem().setTitle(Q.society).setRequired(true);
+    if (i >= 0) { form.moveItem(list.getIndex(), i); form.deleteItem(i + 1); }
+    else form.moveItem(list.getIndex(), Math.max(0, at(Q.towerFlat)));
+  }
+  list.setHelpText(`Pick the gated community (A–Z — on a computer, type the first letters to jump). Not listed? Choose "${OTHER_SOCIETY}" and type it below.`);
+  const fresh = form.getItems();
+  if (!fresh.some(x => norm_(x.getTitle()) === norm_(Q.newSociety))) {
+    const t = form.addTextItem().setTitle(Q.newSociety).setHelpText('Only if you chose "' + OTHER_SOCIETY + '". Example: Aparna Zenon – Puppalaguda, Hyderabad');
+    form.moveItem(t.getIndex(), list.getIndex() + 1);
+  }
+  refreshSocietyChoices();
+}
+
+/** The dropdown's choices: every society in the Societies tab, A–Z, then "Other (not in list)". */
+function societyChoices_() {
+  const names = readSocieties_().map(s => s.name).filter(Boolean);
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })).concat(OTHER_SOCIETY);
+}
+
+/** Copies the Societies tab into the form's dropdown. Runs by itself when the Societies tab changes; also in the menu. */
+function refreshSocietyChoices() {
+  const form = findForm_();
+  const item = form && form.getItems(FormApp.ItemType.LIST).find(i => norm_(i.getTitle()) === norm_(Q.society));
+  if (!item) { Logger.log('Society dropdown not found — run setup first.'); return 0; }
+  const choices = societyChoices_();
+  item.asListItem().setChoiceValues(choices);
+  try { SpreadsheetApp.getActive().toast(`Society list in the form updated (${choices.length - 1} societies).`, 'FindFlat', 4); } catch (e) { /* no UI */ }
+  return choices.length - 1;
+}
+
 /** The form saved by setup(), else the one sending responses to this spreadsheet. */
 function findForm_() {
   const id = PropertiesService.getScriptProperties().getProperty('FORM_ID');
@@ -227,7 +277,8 @@ function buildQuestions_(form) {
   const text = (title, help, req) => form.addTextItem().setTitle(title).setHelpText(help || '').setRequired(!!req);
   const choice = (title, choices, req) => form.addMultipleChoiceItem().setTitle(title).setChoiceValues(choices).setRequired(!!req);
   text(Q.agentCode, 'Enter registered Agent Code. If direct to BHP, enter BHP DIRECT.');
-  text(Q.society, 'Enter project name and location. Example: Aparna Zenon – Puppalaguda, Hyderabad', true);
+  form.addListItem().setTitle(Q.society).setRequired(true).setChoiceValues(societyChoices_());
+  text(Q.newSociety, 'Only if you chose "' + OTHER_SOCIETY + '". Example: Aparna Zenon – Puppalaguda, Hyderabad');
   text(Q.towerFlat, 'Example: Tower 3 – Flat 1802', true);
   text(Q.ownerName, 'Enter the full name of the owner.', true);
   text(Q.ownerPhone, 'Enter the 10-digit mobile number.', true);
@@ -252,6 +303,7 @@ function buildQuestions_(form) {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('FindFlat')
     .addItem('Copy missed form entries', 'copyMissedEntries')
+    .addItem('Update society list in the form', 'refreshSocietyChoices')
     .addItem('Re-read blank entries from the form', 'refillBlankEntries')
     .addItem('Mark selected rows as confirmed today', 'confirmSelected')
     .addItem('Refresh website now', 'clearCache')
@@ -513,13 +565,19 @@ function copyResponse_(headers, values) {
  */
 function readResponse_(headers, values, when) {
   const keys = headers.map(norm_);
-  const answer = title => { const i = keys.indexOf(norm_(title)); return i < 0 ? '' : values[i]; };
+  // the same title can appear twice (old text question + the new dropdown) — use the one that has an answer
+  const answer = title => {
+    const k = norm_(title);
+    const hits = keys.map((x, i) => x === k ? values[i] : undefined).filter(v => v !== undefined);
+    return hits.find(v => v !== '' && v != null) ?? '';
+  };
   const text = title => String(answer(title) == null ? '' : answer(title)).trim();
   const flags = [];
   const f = {};
 
   // society: match the Societies tab, else "Other" + the typed name (added to the Societies tab when approved)
-  const typed = text(Q.society);
+  const picked = text(Q.society);
+  const typed = !picked || norm_(picked) === norm_(OTHER_SOCIETY) ? text(Q.newSociety) : picked;
   const soc = matchSociety_(typed, readSocieties_());
   if (soc) f.society = soc.name;
   else {
@@ -665,6 +723,10 @@ function onSheetEdit(e) {
   const sh = e.range.getSheet();
   const name = sh.getName();
   if (MONTH_TAB.test(name) || name === SOCIETIES_TAB) clearCache();
+  // a society added / renamed in the Societies tab appears in the form's dropdown right away
+  if (name === SOCIETIES_TAB && e.range.getColumn() <= C_SOC('Name') + 1 && e.range.getLastColumn() >= C_SOC('Name') + 1) {
+    try { refreshSocietyChoices(); } catch (err) { console.warn('Society dropdown not updated: ' + err); }
+  }
   if (!MONTH_TAB.test(name)) return;
   const L = layout_(sh);
   const col = L.idx.status + 1;
@@ -824,6 +886,7 @@ function addSociety_(typed) {
   const row = SOCIETY_COLS.map(() => '');
   row[C_SOC('ID')] = id; row[C_SOC('Name')] = name; row[C_SOC('Locality')] = locality;
   societiesSheet_().appendRow(row);
+  try { refreshSocietyChoices(); } catch (err) { console.warn('Society dropdown not updated: ' + err); }
   return readSocieties_().find(x => x.id === id) || null;
 }
 
