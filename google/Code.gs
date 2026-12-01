@@ -803,6 +803,12 @@ function applyStatus_(sh, L, rowNo, by) {
     let soc = matchSociety_(r.society, readSocieties_()) || matchSociety_(r.newSociety, readSocieties_());
     if (!soc && (r.newSociety || (r.society && r.society !== 'Other'))) soc = addSociety_(r.newSociety || r.society, r.newSocietyMap);
     if (soc && soc.name !== r.society) { set('society', soc.name); r.society = soc.name; }
+    if (soc && String(soc.g('Map Link') || '').trim() && (!num_(soc.g('Latitude')) || !num_(soc.g('Longitude')))) {
+      const ssh = societiesSheet_(), SL = societyLayout_(ssh);
+      const at = readSocieties_().findIndex(x => x.id === soc.id);
+      if (at >= 0) fillSocietyLocations_(ssh, SL, [findSocietyRow_(ssh, SL, soc.id)], true);
+      soc = readSocieties_().find(x => x.id === soc.id) || soc;
+    }
     if (!soc) notes.push('Society is blank — fill the Society cell');
     else if (!num_(soc.g('Latitude')) || !num_(soc.g('Longitude'))) notes.push(`Paste the Google Maps link for "${soc.name}" in the Societies tab (Map Link) — the flat shows on the website after that`);
     const blanks = [!num_(r.bhk) && 'BHK', num_(r.rent) < 1000 && 'Rent (full ₹ amount)', num_(r.area) < 200 && 'Area (sq.ft)'].filter(Boolean);
@@ -969,15 +975,27 @@ function addSociety_(typed, mapLink) {
  */
 function coordsFromMapLink_(link) {
   let url = String(link || '').trim();
-  if (!/^https?:\/\//i.test(url)) return null;
+  coordsFromMapLink_.error = '';
+  if (!/^https?:\/\//i.test(url)) { coordsFromMapLink_.error = 'not a link'; return null; }
   for (let hop = 0; hop < 5; hop++) {
     const c = coordsInUrl_(url);
     if (c) return c;
     let res;
-    try { res = UrlFetchApp.fetch(url, { followRedirects: false, muteHttpExceptions: true }); } catch (err) { break; }
+    try { res = UrlFetchApp.fetch(url, { followRedirects: false, muteHttpExceptions: true }); }
+    catch (err) {
+      // usually: the "Connect to an external service" permission was not granted yet → run setup and allow it
+      coordsFromMapLink_.error = String(err && err.message || err);
+      break;
+    }
     const h = res.getHeaders();
     const next = h.Location || h.location;
-    if (!next) break;
+    if (!next) {
+      // no redirect — the page itself usually still contains the pin (…!3d17.39…!4d78.35… or @17.39,78.35)
+      const body = res.getContentText().slice(0, 300000);
+      const inPage = coordsInUrl_((/https:\/\/www\.google\.[a-z.]+\/maps\/[^"'\s<>]+/.exec(body) || [''])[0]) || coordsInUrl_(body);
+      if (inPage) return inPage;
+      break;
+    }
     url = next;
   }
   const place = placeQuery_(url);
@@ -1030,14 +1048,38 @@ function fillSocietyLocations_(sh, L, rows, force) {
     if (c) {
       latCell.setValue(c.lat); lngCell.setValue(c.lng);
       linkCell.setNote(c.approx ? 'Location found from the place name — open the link and check the pin is right.' : '');
+      clearMapFlags_(String(sh.getRange(r, L.idx.Name + 1).getValue()).trim());
       filled++;
     } else {
-      linkCell.setNote('Could not read a location from this link. In Google Maps open the place → Share → Copy link, and paste that here.');
+      const why = coordsFromMapLink_.error;
+      linkCell.setNote(/authoriz|permission/i.test(why)
+        ? 'Not read yet: the script needs the "Connect to an external service" permission. In Apps Script run setup and click Allow, then use FindFlat → Fill map locations.'
+        : 'Could not read a location from this link' + (why ? ` (${why.slice(0, 120)})` : '') + '. In Google Maps open the place → Share → Copy link, and paste it here — or type Latitude / Longitude.');
       failed++;
     }
   });
   if (filled) clearCache();
   return { filled, failed };
+}
+
+/** Row number (2…) of a society in the Societies tab, by ID. */
+function findSocietyRow_(sh, L, id) {
+  const ids = sh.getRange(2, L.idx.ID + 1, Math.max(1, sh.getLastRow() - 1)).getValues().map(r => String(r[0]).trim());
+  return ids.indexOf(id) + 2;
+}
+
+/** Once a society has a location, the "Paste the Google Maps link for …" note on its flats is out of date — remove it. */
+function clearMapFlags_(societyName) {
+  if (!societyName) return;
+  const stale = `Paste the Google Maps link for "${societyName}"`;
+  monthSheets_().forEach(sh => {
+    const L = layout_(sh);
+    readRows_(sh, L).forEach(r => {
+      const flags = String(r.flags || '');
+      if (!flags.includes(stale)) return;
+      setCell_(sh, L, r._row, 'flags', flags.split(' · ').filter(x => !x.startsWith(stale)).join(' · '));
+    });
+  });
 }
 
 /** Menu: fills Latitude / Longitude for every society that has a Map Link but no location yet. */
