@@ -54,6 +54,7 @@ const Q = {
   photos: 'Flat Photos',
   society: 'Gated Community Name & Location',
   newSociety: 'Society not in the list? Type its name & location',
+  newSocietyMap: 'New society Google Maps link',
   towerFlat: 'Tower – Flat Number',
   ownerName: 'Owner Name',
   ownerPhone: 'Owner Contact Number',
@@ -131,7 +132,12 @@ const COL = Object.fromEntries(COLUMNS.map(c => [c.key, c.col]));   // key → h
 /** Old-form columns no longer used. FindFlat → "Remove old columns" deletes them from the month tabs. */
 const RETIRED_COLS = ['Deposit', 'Property Age', 'Parking', 'Visited'];
 
-const SOCIETY_COLS = ['ID', 'Name', 'Locality', 'Builder', 'Pincode', 'Latitude', 'Longitude', 'Acres', 'Towers', 'Units', 'Year', 'Amenities', 'Photos', 'About'];
+/**
+ * Societies-tab columns (order used for a new tab). The tab is read BY HEADER NAME, so columns can be moved; a missing
+ * one (e.g. "Map Link" on an older tab) is added at the right. Paste a Google Maps link in Map Link — the script fills
+ * Latitude / Longitude from it.
+ */
+const SOCIETY_COLS = ['ID', 'Name', 'Locality', 'Map Link', 'Builder', 'Pincode', 'Latitude', 'Longitude', 'Acres', 'Towers', 'Units', 'Year', 'Amenities', 'Photos', 'About'];
 /** The 8 societies already on the website (their full details live in the site's code). */
 const SOCIETY_SEED = [
   ['soc-lakeview', 'Lakeview Heights', 'Gachibowli', 'Sunstone Developers', '500032', 17.4401, 78.3489],
@@ -312,6 +318,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('FindFlat')
     .addItem('Copy missed form entries', 'copyMissedEntries')
     .addItem('Update society list in the form', 'refreshSocietyChoices')
+    .addItem('Fill map locations from Google Maps links', 'fillSocietyLocations')
     .addItem('Re-read blank entries from the form', 'refillBlankEntries')
     .addItem('Mark selected rows as confirmed today', 'confirmSelected')
     .addItem('Refresh website now', 'clearCache')
@@ -433,9 +440,16 @@ function societiesSheet_() {
   if (sh) return sh;
   sh = ss.insertSheet(SOCIETIES_TAB);
   sh.getRange(1, 1, 1, SOCIETY_COLS.length).setValues([SOCIETY_COLS]).setFontWeight('bold').setBackground('#0c2a4c').setFontColor('#ffffff');
-  sh.getRange(2, 1, SOCIETY_SEED.length, SOCIETY_SEED[0].length).setValues(SOCIETY_SEED);
-  sh.getRange(1, C_SOC('Amenities') + 1).setNote('Comma separated, from: ' + AMENITIES.join(', '));
-  sh.getRange(1, C_SOC('ID') + 1).setNote('Lowercase, no spaces, never change it once flats use it — e.g. soc-aparna-sarovar');
+  const at = h => SOCIETY_COLS.indexOf(h);
+  const seed = SOCIETY_SEED.map(([id, name, locality, builder, pincode, lat, lng]) => {
+    const row = SOCIETY_COLS.map(() => '');
+    Object.entries({ ID: id, Name: name, Locality: locality, Builder: builder, Pincode: pincode, Latitude: lat, Longitude: lng })
+      .forEach(([h, v]) => { row[at(h)] = v; });
+    return row;
+  });
+  sh.getRange(2, 1, seed.length, SOCIETY_COLS.length).setValues(seed);
+  sh.getRange(1, at('Amenities') + 1).setNote('Comma separated, from: ' + AMENITIES.join(', '));
+  sh.getRange(1, at('ID') + 1).setNote('Lowercase, no spaces, never change it once flats use it — e.g. soc-aparna-sarovar');
   sh.setFrozenRows(1);
   return sh;
 }
@@ -454,7 +468,24 @@ function leadsSheet_() {
   return sh;
 }
 
-const C_SOC = h => SOCIETY_COLS.indexOf(h);
+/** Where each Societies-tab column is, by header name ({ Name: 0-based col, … }); missing columns are added at the right. */
+function societyLayout_(sh) {
+  sh = sh || societiesSheet_();
+  const width = Math.max(1, sh.getLastColumn());
+  const head = sh.getRange(1, 1, 1, width).getValues()[0].map(h => String(h).trim());
+  const find = h => head.findIndex(x => norm_(x) === norm_(h));
+  const missing = SOCIETY_COLS.filter(h => find(h) < 0);
+  if (missing.length) {
+    let next = head.length;
+    while (next > 0 && !head[next - 1]) next--;
+    fitColumns_(sh, next + missing.length);
+    sh.getRange(1, next + 1, 1, missing.length).setValues([missing]).setFontWeight('bold').setBackground('#0c2a4c').setFontColor('#ffffff');
+    missing.forEach((h, i) => { head[next + i] = h; });
+    if (missing.includes('Map Link')) sh.getRange(1, find('Map Link') + 1).setNote('Paste the Google Maps link (Share → Copy link). Latitude / Longitude are filled in automatically.');
+  }
+  const idx = Object.fromEntries(SOCIETY_COLS.map(h => [h, find(h)]));
+  return { idx, width: Math.max(head.length, ...Object.values(idx).map(i => i + 1)) };
+}
 const monthSheets_ = () => SpreadsheetApp.getActive().getSheets().filter(s => MONTH_TAB.test(s.getName()));
 
 /** New tabs have only 26 columns (A–Z); the month tab may need more. */
@@ -651,6 +682,7 @@ function readResponse_(headers, values, when) {
   f.ownerPhone = text(Q.ownerPhone).replace(/[\s-]/g, '').replace(/^(\+?91)(?=[6-9]\d{9}$)/, '');
   if (!/^[6-9]\d{9}$/.test(f.ownerPhone)) flags.push(`Owner phone "${text(Q.ownerPhone)}" is not a 10-digit mobile`);
   f.agentCode = text(Q.agentCode).toUpperCase();
+  if (f.society === 'Other' && /^https?:\/\//i.test(text(Q.newSocietyMap))) f.newSocietyMap = text(Q.newSocietyMap);
   return { fields: f, flags };
 }
 
@@ -738,9 +770,18 @@ function onSheetEdit(e) {
   const sh = e.range.getSheet();
   const name = sh.getName();
   if (MONTH_TAB.test(name) || name === SOCIETIES_TAB) clearCache();
-  // a society added / renamed in the Societies tab appears in the form's dropdown right away
-  if (name === SOCIETIES_TAB && e.range.getColumn() <= C_SOC('Name') + 1 && e.range.getLastColumn() >= C_SOC('Name') + 1) {
-    try { refreshSocietyChoices(); } catch (err) { console.warn('Society dropdown not updated: ' + err); }
+  if (name === SOCIETIES_TAB) {
+    const SL = societyLayout_(sh);
+    const touches = h => SL.idx[h] >= 0 && e.range.getColumn() <= SL.idx[h] + 1 && e.range.getLastColumn() >= SL.idx[h] + 1;
+    // a society added / renamed appears in the form's dropdown right away
+    if (touches('Name')) { try { refreshSocietyChoices(); } catch (err) { console.warn('Society dropdown not updated: ' + err); } }
+    // a Google Maps link pasted / changed → Latitude & Longitude filled from it
+    if (touches('Map Link')) {
+      const rows = [];
+      for (let r = Math.max(2, e.range.getRow()); r <= e.range.getLastRow(); r++) rows.push(r);
+      fillSocietyLocations_(sh, SL, rows, true);
+    }
+    return;
   }
   if (!MONTH_TAB.test(name)) return;
   const L = layout_(sh);
@@ -760,10 +801,10 @@ function applyStatus_(sh, L, rowNo, by) {
     // Flags anything that keeps the flat off the website until someone fills it in.
     const notes = [];
     let soc = matchSociety_(r.society, readSocieties_()) || matchSociety_(r.newSociety, readSocieties_());
-    if (!soc && (r.newSociety || (r.society && r.society !== 'Other'))) soc = addSociety_(r.newSociety || r.society);
+    if (!soc && (r.newSociety || (r.society && r.society !== 'Other'))) soc = addSociety_(r.newSociety || r.society, r.newSocietyMap);
     if (soc && soc.name !== r.society) { set('society', soc.name); r.society = soc.name; }
     if (!soc) notes.push('Society is blank — fill the Society cell');
-    else if (!num_(soc.g('Latitude')) || !num_(soc.g('Longitude'))) notes.push(`Fill Latitude & Longitude for "${soc.name}" in the Societies tab — the flat shows on the website after that`);
+    else if (!num_(soc.g('Latitude')) || !num_(soc.g('Longitude'))) notes.push(`Paste the Google Maps link for "${soc.name}" in the Societies tab (Map Link) — the flat shows on the website after that`);
     const blanks = [!num_(r.bhk) && 'BHK', num_(r.rent) < 1000 && 'Rent (full ₹ amount)', num_(r.area) < 200 && 'Area (sq.ft)'].filter(Boolean);
     if (blanks.length) notes.push('Website shows it once these are filled: ' + blanks.join(', '));
     set('flags', notes.join(' · '));
@@ -876,10 +917,11 @@ function toFlat_(r, societyId, availability) {
 function readSocieties_() {
   const sh = societiesSheet_();
   if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, SOCIETY_COLS.length).getValues()
-    .filter(r => r[0] && r[1])
-    .map(r => {
-      const g = h => r[C_SOC(h)];
+  const L = societyLayout_(sh);
+  return sh.getRange(2, 1, sh.getLastRow() - 1, L.width).getValues()
+    .map(r => ({ r, g: h => (L.idx[h] >= 0 ? r[L.idx[h]] : '') }))
+    .filter(({ g }) => String(g('ID')).trim() && String(g('Name')).trim())
+    .map(({ r, g }) => {
       return {
         id: String(g('ID')).trim(), name: String(g('Name')).trim(), locality: String(g('Locality')).trim(),
         label: `${String(g('Name')).trim()} — ${String(g('Locality')).trim()}`, row: r, g,
@@ -889,9 +931,10 @@ function readSocieties_() {
 
 /**
  * Adds a society typed in the form ("Aparna zenon – Puppalaguda, Hyderabad") to the Societies tab:
- * ID soc-aparna-zenon, Name "Aparna Zenon", Locality "Puppalaguda". Latitude / Longitude are left for staff to fill.
+ * ID soc-aparna-zenon, Name "Aparna Zenon", Locality "Puppalaguda". With a Google Maps link, Latitude / Longitude are
+ * filled from it; otherwise staff paste the link later.
  */
-function addSociety_(typed) {
+function addSociety_(typed, mapLink) {
   const text = String(typed || '').trim();
   if (!text || norm_(text) === 'other') return null;
   const parts = text.split(/\s[–—-]\s|[–—|(]/);
@@ -902,11 +945,109 @@ function addSociety_(typed) {
   const base = 'soc-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   let id = base;
   for (let n = 2; list.some(x => x.id === id); n++) id = base + '-' + n;
-  const row = SOCIETY_COLS.map(() => '');
-  row[C_SOC('ID')] = id; row[C_SOC('Name')] = name; row[C_SOC('Locality')] = locality;
-  societiesSheet_().appendRow(row);
+  const sh = societiesSheet_();
+  const L = societyLayout_(sh);
+  const row = Array(L.width).fill('');
+  row[L.idx.ID] = id; row[L.idx.Name] = name; row[L.idx.Locality] = locality;
+  const link = /^https?:\/\//i.test(String(mapLink || '').trim()) ? String(mapLink).trim() : '';
+  if (link) {
+    row[L.idx['Map Link']] = link;
+    const c = coordsFromMapLink_(link);
+    if (c) { row[L.idx.Latitude] = c.lat; row[L.idx.Longitude] = c.lng; }
+  }
+  sh.appendRow(row);
   try { refreshSocietyChoices(); } catch (err) { console.warn('Society dropdown not updated: ' + err); }
   return readSocieties_().find(x => x.id === id) || null;
+}
+
+/* ---------- Google Maps link → latitude / longitude ---------- */
+
+/**
+ * Coordinates from a Google Maps link. Handles full links (…/place/Name/@17.4,78.3,17z/data=…!3d17.44!4d78.34),
+ * ?q=17.44,78.34 links and short share links (maps.app.goo.gl/…, followed to the full link). A link that only names
+ * the place (…?q=Aparna+Zenon) is looked up with Google's geocoder (marked approx).
+ */
+function coordsFromMapLink_(link) {
+  let url = String(link || '').trim();
+  if (!/^https?:\/\//i.test(url)) return null;
+  for (let hop = 0; hop < 5; hop++) {
+    const c = coordsInUrl_(url);
+    if (c) return c;
+    let res;
+    try { res = UrlFetchApp.fetch(url, { followRedirects: false, muteHttpExceptions: true }); } catch (err) { break; }
+    const h = res.getHeaders();
+    const next = h.Location || h.location;
+    if (!next) break;
+    url = next;
+  }
+  const place = placeQuery_(url);
+  if (place) {
+    try {
+      const g = Maps.newGeocoder().setRegion('in').geocode(place);
+      const hit = g && g.results && g.results[0];
+      if (hit) return { lat: hit.geometry.location.lat, lng: hit.geometry.location.lng, approx: true };
+    } catch (err) { /* geocoder quota / no result */ }
+  }
+  return null;
+}
+
+function decode_(u) { try { return decodeURIComponent(String(u)); } catch (e) { return String(u); } }
+
+function coordsInUrl_(u) {
+  const s = decode_(u);
+  const m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(s)                                          // the pinned place itself
+    || /[?&](?:q|query|ll|destination|center|daddr)=(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/.exec(s)    // ?q=17.44,78.34
+    || /\/maps\/(?:place|search|dir)\/\+?(-?\d{1,2}\.\d{3,})\s*,\s*\+?(-?\d{1,3}\.\d{3,})/.exec(s)
+    || /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(s);                                                // map view centre
+  if (!m) {
+    // dropped pin written as degrees/minutes/seconds: 17°23'25.2"N 78°21'41.2"E
+    const d = /(\d{1,2})°\s*(\d{1,2})'\s*([\d.]+)"\s*([NS])[\s+,]*(\d{1,3})°\s*(\d{1,2})'\s*([\d.]+)"\s*([EW])/i.exec(s.replace(/\+/g, ' '));
+    if (!d) return null;
+    const dec = (deg, min, sec, hemi) => (+deg + +min / 60 + +sec / 3600) * (/[SW]/i.test(hemi) ? -1 : 1);
+    return { lat: +dec(d[1], d[2], d[3], d[4]).toFixed(6), lng: +dec(d[5], d[6], d[7], d[8]).toFixed(6) };
+  }
+  const lat = +m[1], lng = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat, lng } : null;
+}
+
+/** "…/maps/place/Aparna+Zenon/…" or "…?q=Aparna+Zenon" → "Aparna Zenon". */
+function placeQuery_(u) {
+  const s = decode_(String(u).replace(/\+/g, ' '));
+  const m = /[?&](?:q|query)=([^&]+)/.exec(s) || /\/maps\/place\/([^/@?]+)/.exec(s);
+  return m ? m[1].trim() : '';
+}
+
+/** Fills Latitude / Longitude from Map Link for the given Societies-tab rows (force = also overwrite existing ones). */
+function fillSocietyLocations_(sh, L, rows, force) {
+  let filled = 0, failed = 0;
+  rows.forEach(r => {
+    const linkCell = sh.getRange(r, L.idx['Map Link'] + 1);
+    const link = String(linkCell.getValue() || '').trim();
+    if (!link) return;
+    const latCell = sh.getRange(r, L.idx.Latitude + 1), lngCell = sh.getRange(r, L.idx.Longitude + 1);
+    if (!force && num_(latCell.getValue()) && num_(lngCell.getValue())) return;
+    const c = coordsFromMapLink_(link);
+    if (c) {
+      latCell.setValue(c.lat); lngCell.setValue(c.lng);
+      linkCell.setNote(c.approx ? 'Location found from the place name — open the link and check the pin is right.' : '');
+      filled++;
+    } else {
+      linkCell.setNote('Could not read a location from this link. In Google Maps open the place → Share → Copy link, and paste that here.');
+      failed++;
+    }
+  });
+  if (filled) clearCache();
+  return { filled, failed };
+}
+
+/** Menu: fills Latitude / Longitude for every society that has a Map Link but no location yet. */
+function fillSocietyLocations() {
+  const sh = societiesSheet_();
+  const L = societyLayout_(sh);
+  const rows = [];
+  for (let r = 2; r <= sh.getLastRow(); r++) rows.push(r);
+  const { filled, failed } = fillSocietyLocations_(sh, L, rows, false);
+  SpreadsheetApp.getActive().toast(`${filled} location(s) filled from map links` + (failed ? `, ${failed} link(s) could not be read (see the note on the cell)` : '') + '.', 'FindFlat', 8);
 }
 
 /** Society cell text → society id. Accepts the plain name, "Name — Locality", the id, or a near spelling. */
@@ -921,6 +1062,8 @@ function toSociety_(s, flats) {
   const images = photoIds_(g('Photos')).map(img_);
   return {
     id: s.id, name: s.name, builder: String(g('Builder') || ''), locality: s.locality, city: 'Hyderabad',
+    mapUrl: /^https:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(String(g('Map Link') || '').trim())
+      ? String(g('Map Link')).trim() : undefined,
     pincode: String(g('Pincode') || ''), lat: num_(g('Latitude')), lng: num_(g('Longitude')),
     rating: 0, reviewsCount: 0, totalAcres: num_(g('Acres')), towers: num_(g('Towers')), totalUnits: num_(g('Units')),
     completedYear: num_(g('Year')),
@@ -1013,6 +1156,7 @@ function submitListing(d) {
     [Q.photos]: photoIds.map(id => 'https://drive.google.com/open?id=' + id).join(', '),
     [Q.society]: known ? typedSociety : OTHER_SOCIETY,
     [Q.newSociety]: known ? '' : typedSociety,
+    [Q.newSocietyMap]: known ? '' : s('societyMap', 500),
     [Q.towerFlat]: s('towerFlat', 60),
     [Q.ownerName]: s('ownerName', 80),
     [Q.ownerPhone]: s('ownerPhone', 20),

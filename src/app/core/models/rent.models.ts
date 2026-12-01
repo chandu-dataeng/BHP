@@ -44,6 +44,8 @@ export interface Society {
   nearby: NearbyPlace[];
   reviews: Review[];
   brochureUrl?: string;
+  /** Google Maps link of the society (from the sheet's Societies tab) — opened by "View on Google Maps". */
+  mapUrl?: string;
 }
 
 /** A single flat available for rent inside a society. */

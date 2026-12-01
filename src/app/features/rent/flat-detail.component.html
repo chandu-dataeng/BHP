@@ -108,7 +108,7 @@
       <div class="col">
         <app-contact-card [listingType]="'rent'" [listingId]="f.code" [listingTitle]="f.title + ' in ' + (society()?.name ?? '')" />
         @if (society(); as s) {
-          <app-location-card [name]="s.name" [address]="s.locality + ', Hyderabad - ' + s.pincode" [lat]="s.lat" [lng]="s.lng" />
+          <app-location-card [name]="s.name" [address]="s.locality + ', Hyderabad - ' + s.pincode" [lat]="s.lat" [lng]="s.lng" [mapUrl]="s.mapUrl" />
         }
       </div>
 

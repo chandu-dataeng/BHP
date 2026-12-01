@@ -8,10 +8,19 @@ import { SOCIETIES } from './rent.data';
  * A built-in society keeps its full details (photos, reviews, nearby places); a society added only in the sheet is
  * used as the sheet describes it — it needs a latitude / longitude, or it can't be put on the map and is skipped.
  */
+/** Only real Google Maps links are passed on to "View on Google Maps". */
+export const safeMapUrl = (u: unknown): string | undefined => {
+  const s = String(u ?? '').trim();
+  return /^https:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(s) ? s : undefined;
+};
+
 export function mergeFeedSocieties(feed: Partial<Society>[] | undefined): Society[] {
   const out = [...SOCIETIES];
   for (const s of feed ?? []) {
-    if (!s.id || !s.name || out.some(x => x.id === s.id)) continue;
+    if (!s.id || !s.name) continue;
+    const mapUrl = safeMapUrl(s.mapUrl);
+    const builtIn = out.findIndex(x => x.id === s.id);
+    if (builtIn >= 0) { if (mapUrl) out[builtIn] = { ...out[builtIn], mapUrl }; continue; }
     const lat = Number(s.lat), lng = Number(s.lng);
     if (!lat || !lng) continue;
     const images = (s.images ?? []).map(directImageUrl);
@@ -21,6 +30,7 @@ export function mergeFeedSocieties(feed: Partial<Society>[] | undefined): Societ
       totalAcres: Number(s.totalAcres) || 0, towers: Number(s.towers) || 0, totalUnits: Number(s.totalUnits) || 0,
       completedYear: Number(s.completedYear) || 0, bhkTypes: s.bhkTypes ?? [], highlights: s.highlights ?? [], amenities: s.amenities ?? [],
       about: s.about ?? '', coverImage: images[0] ?? '', images, nearby: [], reviews: [],
+      ...(mapUrl ? { mapUrl } : {}),
     });
   }
   return out;

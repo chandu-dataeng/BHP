@@ -85,6 +85,11 @@
           <div id="socList" class="list" role="listbox"></div>
           <div id="socPicked" class="picked hint">Type the community name and select it from the list.</div>
         </div>
+        <div class="full" id="socMapWrap" style="display:none">
+          <label for="societyMap">Google Maps link of the community</label>
+          <input id="societyMap" name="societyMap" type="url" placeholder="Google Maps → Share → Copy link">
+          <div class="hint">Optional — helps BHP put the new community on the map.</div>
+        </div>
 
         <div><label for="towerFlat">Tower – Flat Number</label><input id="towerFlat" name="towerFlat" placeholder="Example: Tower 3 – Flat 1802"></div>
         <div><label for="ownerName">Owner Name</label><input id="ownerName" name="ownerName" placeholder="Owner name"></div>
@@ -212,6 +217,7 @@
     if (!v) { picked.className = 'picked hint'; picked.textContent = 'Type the community name and select it from the list.'; }
     else if (known) { box.value = known; picked.className = 'picked ok'; picked.textContent = '✓ ' + known; }
     else { picked.className = 'picked new'; picked.textContent = 'New community — BHP will add it when reviewing this listing.'; }
+    $('socMapWrap').style.display = v && !known ? '' : 'none';
   }
 
   box.addEventListener('input', () => { active = -1; render(); });

@@ -109,8 +109,10 @@ export class LocationCardComponent {
   readonly address = input.required<string>();
   readonly lat = input.required<number>();
   readonly lng = input.required<number>();
+  /** The society's own Google Maps link (exact place) — preferred over a search for the coordinates. */
+  readonly mapUrl = input<string | undefined>();
   readonly marker = computed<MapMarker[]>(() => [{ id: 'x', lat: this.lat(), lng: this.lng(), title: this.name() }]);
-  readonly gmaps = computed(() => `https://www.google.com/maps/search/?api=1&query=${this.lat()},${this.lng()}`);
+  readonly gmaps = computed(() => this.mapUrl() || `https://www.google.com/maps/search/?api=1&query=${this.lat()},${this.lng()}`);
 }
 
 /* ------------------------------------------------------------------ */
