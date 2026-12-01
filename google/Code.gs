@@ -571,6 +571,7 @@ function copyResponse_(headers, values) {
   notify_(`New flat ${code}: ${rec.bhk || '?'} BHK in ${where}`,
     `Agent: ${rec.agentCode || '—'} — ₹${rec.rent}/month.\n${flags.join('\n')}\n\nOpen the sheet to approve: ${SpreadsheetApp.getActive().getUrl()}#gid=${sh.getSheetId()}`,
     email);
+  return code;
 }
 
 /**
@@ -809,8 +810,12 @@ function morningReminder() {
 
 /* ============================== website API ============================== */
 
-/** GET → { updatedAt, flats, societies } with public fields only. */
-function doGet() {
+/**
+ * GET              → { updatedAt, flats, societies } with public fields only (the website reads this).
+ * GET ?page=submit → the listing form for agents, with a searchable society box (Form.html).
+ */
+function doGet(e) {
+  if (e && e.parameter && e.parameter.page === FORM_PAGE) return listingFormPage_();
   const cache = CacheService.getScriptCache();
   let json = cache.get(CACHE_KEY);
   if (!json) {
@@ -946,6 +951,94 @@ function doPost(e) {
 }
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* ============================== listing form (web page) ============================== */
+
+/**
+ * The same questions as the Google Form, as a web page with a type-to-search society box: <web-app URL>?page=submit
+ * A submission goes through copyResponse_() exactly like a Google Form entry — same month tab, FF- code, flags,
+ * approval and website feed. Photos are saved to a private Drive folder and shared only when the flat is approved.
+ */
+const FORM_PAGE = 'submit';
+const PHOTO_FOLDER = 'BHP – Flat Photos (listing form)';
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+
+function listingFormPage_() {
+  const t = HtmlService.createTemplateFromFile('Form');
+  // societies for the search box — "<" escaped so a name can never close the <script> tag
+  t.societiesJson = JSON.stringify(societyChoices_().filter(n => n !== OTHER_SOCIETY)).replace(/</g, '\\u003c');
+  return t.evaluate()
+    .setTitle('BHP – Rental Flat Listing Submission')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function photoFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('PHOTO_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* deleted — make a new one */ } }
+  const folder = DriveApp.createFolder(PHOTO_FOLDER);
+  props.setProperty('PHOTO_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+/** Called by Form.html for each photo (already shrunk in the browser): { name, type, data: base64 } → Drive file id. */
+function uploadListingPhoto(file) {
+  if (!file || !/^image\/(jpeg|png|webp|heic|heif|gif)$/i.test(String(file.type))) throw new Error('Only photos (JPG / PNG) can be uploaded.');
+  const bytes = Utilities.base64Decode(String(file.data || ''));
+  if (!bytes.length) throw new Error('The photo was empty — please choose it again.');
+  if (bytes.length > MAX_PHOTO_BYTES) throw new Error('A photo is larger than 10 MB.');
+  const name = String(file.name || 'photo').replace(/[^\w.\- ]+/g, '_').slice(0, 80);
+  return photoFolder_().createFile(Utilities.newBlob(bytes, file.type, name)).getId();
+}
+
+/** Called by Form.html on submit. Returns { ok, code } or throws a message the page shows to the agent. */
+function submitListing(d) {
+  d = d || {};
+  if (d.website) return { ok: true, code: '' };   // honeypot field — filled only by spam bots
+  const s = (k, max) => String(d[k] == null ? '' : d[k]).trim().slice(0, max || 200);
+  const missing = [['agentCode', 'Agent Code'], ['society', 'Gated Community'], ['ownerPhone', 'Owner Contact Number'], ['rent', 'Monthly Rent']]
+    .filter(([k]) => !s(k)).map(([, label]) => label);
+  if (missing.length) throw new Error('Please fill: ' + missing.join(', '));
+
+  const typedSociety = s('society', 150);
+  const known = societyChoices_().some(n => norm_(n) === norm_(typedSociety));
+  const photoIds = (Array.isArray(d.photoIds) ? d.photoIds : []).map(String).filter(id => /^[-\w]{25,}$/.test(id)).slice(0, 30);
+  const day = s('availableFrom', 10);
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), 12) : '';
+
+  // the answers under the Google Form's own question titles, so readResponse_() treats both the same way
+  const answers = {
+    'Email Address': 'Website form',                 // shows as "Submitted By"
+    [Q.agentCode]: s('agentCode', 40),
+    [Q.photos]: photoIds.map(id => 'https://drive.google.com/open?id=' + id).join(', '),
+    [Q.society]: known ? typedSociety : OTHER_SOCIETY,
+    [Q.newSociety]: known ? '' : typedSociety,
+    [Q.towerFlat]: s('towerFlat', 60),
+    [Q.ownerName]: s('ownerName', 80),
+    [Q.ownerPhone]: s('ownerPhone', 20),
+    [Q.bhk]: s('bhk', 20),
+    [Q.facing]: s('facing', 20),
+    [Q.area]: s('area', 20),
+    [Q.floorLevel]: s('floorLevel', 40),
+    [Q.bathrooms]: s('bathrooms', 5),
+    [Q.balconies]: s('balconies', 5),
+    [Q.furnishing]: s('furnishing', 30),
+    [Q.inventory]: s('inventory', 1500),
+    [Q.rent]: s('rent', 20),
+    [Q.maintenance]: s('maintenance', 20),
+    [Q.availability]: s('availability', 40),
+    [Q.availableFrom]: from,
+    [Q.tenants]: s('tenants', 30),
+    [Q.pets]: s('pets', 20),
+    [Q.sideNote]: s('sideNote', 2000),
+    [Q.video]: s('video', 300),
+  };
+  const headers = ['Timestamp', ...Object.keys(answers)];
+  const values = [new Date(), ...Object.values(answers)];
+  let code = '';
+  withLock_(() => { code = copyResponse_(headers, values); });
+  return { ok: true, code };
+}
 
 function notify_(subject, body, except) {
   const to = CONFIG.notifyEmails.split(',').map(s => s.trim()).filter(s => s && s !== except);

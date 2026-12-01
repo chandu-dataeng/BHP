@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root { --navy: #0C2A4C; --blue: #0A6DFF; --green: #11A54F; --red: #D93025; --text: #1d2939; --muted: #667085; --border: #d0d5dd; --bg: #f4f6fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: var(--text); background: var(--bg); }
+  header { background: var(--navy); color: #fff; padding: 20px 16px; text-align: center; }
+  header .logo { font-size: 26px; font-weight: 800; letter-spacing: 2px; }
+  header .sub { font-size: 11px; letter-spacing: 3px; opacity: .8; }
+  header h1 { margin: 10px 0 0; font-size: 18px; font-weight: 600; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 18px 16px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 12px; font-size: 16px; color: var(--navy); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+  .full { grid-column: 1 / -1; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .req { color: var(--red); }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  input, select, textarea { width: 100%; padding: 10px 12px; font: inherit; color: inherit; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid rgba(10,109,255,.25); border-color: var(--blue); }
+  textarea { resize: vertical; min-height: 84px; }
+  .bad { border-color: var(--red) !important; }
+  /* searchable society box */
+  .combo { position: relative; }
+  .list { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); max-height: 280px; overflow-y: auto; background: #fff;
+    border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(16,24,40,.12); display: none; }
+  .list.open { display: block; }
+  .opt { padding: 9px 12px; cursor: pointer; }
+  .opt.active, .opt:hover { background: #eef4ff; }
+  .opt mark { background: none; color: var(--blue); font-weight: 700; }
+  .opt.new { border-top: 1px solid var(--border); color: var(--navy); font-weight: 600; }
+  .opt.none { color: var(--muted); cursor: default; }
+  .picked { margin-top: 6px; font-size: 13px; }
+  .picked.ok { color: var(--green); }
+  .picked.new { color: #9a6200; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .thumbs img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+  button[type=submit] { width: 100%; padding: 14px; font: inherit; font-weight: 700; letter-spacing: 1px; color: #fff; background: var(--blue); border: 0; border-radius: 10px; cursor: pointer; }
+  button[type=submit]:disabled { opacity: .6; cursor: wait; }
+  .msg { padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; display: none; }
+  .msg.show { display: block; }
+  .msg.err { background: #fdecea; color: #8a1c13; }
+  .msg.ok { background: #e7f7ee; color: #0b6b33; }
+  .hp { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">BHP</div>
+  <div class="sub">BEST HOUSE PROPERTIES</div>
+  <h1>Rental Flat Listing Submission</h1>
+</header>
+
+<main>
+  <div id="msg" class="msg" role="status"></div>
+
+  <form id="f" novalidate>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+    <section class="card">
+      <h2>Agent Details</h2>
+      <label for="agentCode">Agent Code <span class="req">*</span></label>
+      <input id="agentCode" name="agentCode" placeholder="Enter agent code" autocomplete="off" required>
+      <div class="hint">Your registered Agent Code. If direct to BHP, enter BHP DIRECT.</div>
+    </section>
+
+    <section class="card">
+      <h2>Property Information</h2>
+      <div class="grid">
+        <div class="full">
+          <label for="photos">Flat Photos</label>
+          <input id="photos" type="file" accept="image/*" multiple>
+          <div class="hint">Upload multiple flat photos (at least 3 recommended).</div>
+          <div id="thumbs" class="thumbs"></div>
+        </div>
+
+        <div class="full combo">
+          <label for="society">Gated Community Name &amp; Location <span class="req">*</span></label>
+          <input id="society" name="society" placeholder="Type to search community…" autocomplete="off" required
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="socList">
+          <div id="socList" class="list" role="listbox"></div>
+          <div id="socPicked" class="picked hint">Type the community name and select it from the list.</div>
+        </div>
+
+        <div><label for="towerFlat">Tower – Flat Number</label><input id="towerFlat" name="towerFlat" placeholder="Example: Tower 3 – Flat 1802"></div>
+        <div><label for="ownerName">Owner Name</label><input id="ownerName" name="ownerName" placeholder="Owner name"></div>
+        <div><label for="ownerPhone">Owner Contact Number <span class="req">*</span></label>
+          <input id="ownerPhone" name="ownerPhone" type="tel" inputmode="numeric" placeholder="10-digit mobile number" required></div>
+        <div><label for="bhk">BHK</label>
+          <select id="bhk" name="bhk"><option value="">Select BHK</option>
+            <option>1 BHK</option><option>2 BHK</option><option>2.5 BHK</option><option>3 BHK</option><option>4 BHK</option><option>5 BHK</option><option>Other</option></select></div>
+        <div><label for="facing">Facing</label>
+          <select id="facing" name="facing"><option value="">Select facing</option>
+            <option>East</option><option>West</option><option>North</option><option>South</option>
+            <option>North-East</option><option>North-West</option><option>South-East</option><option>South-West</option></select></div>
+        <div><label for="area">Flat Area (SFT)</label><input id="area" name="area" inputmode="numeric" placeholder="Area in square feet"></div>
+        <div><label for="floorLevel">Floor Level</label><input id="floorLevel" name="floorLevel" placeholder="Example: 12th Floor (12/20)"></div>
+        <div><label for="bathrooms">Bathrooms</label>
+          <select id="bathrooms" name="bathrooms"><option value="">Select</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+        <div><label for="balconies">Balconies</label>
+          <select id="balconies" name="balconies"><option value="">Select</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Furnishing Details</h2>
+      <div class="grid">
+        <div class="full"><label for="furnishing">Furnishing Type</label>
+          <select id="furnishing" name="furnishing"><option value="">Select furnishing</option>
+            <option>Unfurnished</option><option>Semi-Furnished</option><option>Fully Furnished</option></select></div>
+        <div class="full"><label for="inventory">Furnishing Inventory Details</label>
+          <textarea id="inventory" name="inventory" placeholder="Mention all items with quantities.&#10;Example: 3 AC, 3 Geysers, 5 Fans, 2 Beds, 2 Mattresses, 1 Sofa, 1 Refrigerator, 1 Washing Machine, 1 TV"></textarea></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Rental Details</h2>
+      <div class="grid">
+        <div><label for="rent">Monthly Rent <span class="req">*</span></label><input id="rent" name="rent" inputmode="numeric" placeholder="Rent in ₹, e.g. 45000" required></div>
+        <div><label for="maintenance">Maintenance Charges</label><input id="maintenance" name="maintenance" inputmode="numeric" placeholder="Monthly maintenance in ₹"></div>
+        <div><label for="availability">Availability</label>
+          <select id="availability" name="availability"><option value="">Select</option>
+            <option>Available Now</option><option>Available Soon</option><option>Available from Specific Date</option><option>Occupied</option></select></div>
+        <div id="fromWrap"><label for="availableFrom">Available From</label><input id="availableFrom" name="availableFrom" type="date"></div>
+        <div><label for="tenants">Tenant Preference</label>
+          <select id="tenants" name="tenants"><option value="">Select</option><option>Family</option><option>Bachelor</option><option>Both</option></select></div>
+        <div><label for="pets">Pets Allowed</label>
+          <select id="pets" name="pets"><option value="">Select</option><option>Yes</option><option>No</option><option>Case-by-case</option></select></div>
+        <div class="full"><label for="sideNote">Side Note</label><textarea id="sideNote" name="sideNote" placeholder="Additional information about the property"></textarea></div>
+        <div class="full"><label for="video">YouTube Link of the Flat</label><input id="video" name="video" type="url" placeholder="Paste YouTube link"></div>
+      </div>
+    </section>
+
+    <button id="go" type="submit">SUBMIT LISTING</button>
+  </form>
+</main>
+
+<script>
+  /** Societies from the sheet's Societies tab, A–Z (filled in by the server). */
+  const SOCIETIES = <?!= societiesJson ?>;
+  const $ = id => document.getElementById(id);
+  const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+  /* ---------- searchable society box ---------- */
+  const box = $('society'), list = $('socList'), picked = $('socPicked');
+  let options = [], active = -1;
+
+  function matches(q) {
+    const words = norm(q).split(' ').filter(Boolean);
+    if (!words.length) return SOCIETIES.slice(0, 50);
+    const hay = SOCIETIES.map(name => ({ name, n: norm(name) }));
+    const hits = hay.filter(x => words.every(w => x.n.includes(w)));
+    // names that start with what was typed come first
+    hits.sort((a, b) => (b.n.startsWith(words[0]) - a.n.startsWith(words[0])) || a.name.localeCompare(b.name));
+    return hits.slice(0, 50).map(x => x.name);
+  }
+
+  function highlight(name, q) {
+    const el = document.createElement('span');
+    const words = norm(q).split(' ').filter(Boolean);
+    const lower = name.toLowerCase();
+    let i = 0;
+    // mark the first matching word inside the name (text nodes only — names are never inserted as HTML)
+    const w = words.find(w => lower.includes(w));
+    if (w) {
+      const at = lower.indexOf(w);
+      el.append(name.slice(0, at));
+      const m = document.createElement('mark'); m.textContent = name.slice(at, at + w.length); el.append(m);
+      i = at + w.length;
+    }
+    el.append(name.slice(i));
+    return el;
+  }
+
+  function render() {
+    const q = box.value;
+    const found = matches(q);
+    list.replaceChildren();
+    options = found.map(name => ({ name, isNew: false }));
+    const exact = found.some(n => norm(n) === norm(q));
+    if (q.trim() && !exact) options.push({ name: q.trim(), isNew: true });
+    if (!options.length) {
+      const d = document.createElement('div'); d.className = 'opt none'; d.textContent = 'No communities yet — type the name';
+      list.append(d);
+    }
+    options.forEach((o, i) => {
+      const d = document.createElement('div');
+      d.className = 'opt' + (o.isNew ? ' new' : '') + (i === active ? ' active' : '');
+      d.setAttribute('role', 'option');
+      if (o.isNew) d.textContent = `Not in the list — use “${o.name}”`;
+      else d.append(highlight(o.name, q));
+      d.addEventListener('mousedown', e => { e.preventDefault(); choose(i); });
+      list.append(d);
+    });
+    list.classList.add('open'); box.setAttribute('aria-expanded', 'true');
+  }
+
+  function close() { list.classList.remove('open'); box.setAttribute('aria-expanded', 'false'); active = -1; }
+
+  function choose(i) {
+    const o = options[i]; if (!o) return;
+    box.value = o.name; close(); showPicked();
+  }
+
+  function showPicked() {
+    const v = box.value.trim();
+    const known = SOCIETIES.find(n => norm(n) === norm(v));
+    if (!v) { picked.className = 'picked hint'; picked.textContent = 'Type the community name and select it from the list.'; }
+    else if (known) { box.value = known; picked.className = 'picked ok'; picked.textContent = '✓ ' + known; }
+    else { picked.className = 'picked new'; picked.textContent = 'New community — BHP will add it when reviewing this listing.'; }
+  }
+
+  box.addEventListener('input', () => { active = -1; render(); });
+  box.addEventListener('focus', render);
+  box.addEventListener('blur', () => setTimeout(() => { close(); showPicked(); }, 120));
+  box.addEventListener('keydown', e => {
+    if (!list.classList.contains('open') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) render();
+    if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(active + 1, options.length - 1); render(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(active - 1, 0); render(); }
+    else if (e.key === 'Enter' && list.classList.contains('open') && active >= 0) { e.preventDefault(); choose(active); }
+    else if (e.key === 'Escape') close();
+  });
+
+  /* ---------- availability date ---------- */
+  const fromWrap = $('fromWrap');
+  function toggleFrom() { const a = $('availability').value; fromWrap.style.display = a === 'Available Now' || a === 'Occupied' ? 'none' : ''; }
+  $('availability').addEventListener('change', toggleFrom); toggleFrom();
+
+  /* ---------- photos: preview, shrink in the browser, upload one by one ---------- */
+  $('photos').addEventListener('change', () => {
+    const t = $('thumbs'); t.replaceChildren();
+    [...$('photos').files].slice(0, 30).forEach(f => { const img = new Image(); img.src = URL.createObjectURL(f); img.alt = ''; t.append(img); });
+  });
+
+  /** A phone photo can be 5–10 MB; shrink to max 1600 px JPEG so uploads are quick. Falls back to the original. */
+  function shrink(file) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve({ name: file.name.replace(/\.\w+$/, '') + '.jpg', type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.82).split(',')[1] });
+      };
+      img.onerror = () => {
+        const r = new FileReader();
+        r.onload = () => resolve({ name: file.name, type: file.type || 'image/jpeg', data: String(r.result).split(',')[1] });
+        r.readAsDataURL(file);
+      };
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  const run = (fn, ...args) => new Promise((ok, fail) =>
+    google.script.run.withSuccessHandler(ok).withFailureHandler(err => fail(new Error(err && err.message || String(err))))[fn](...args));
+
+  /* ---------- submit ---------- */
+  const msg = $('msg');
+  function say(text, kind) { msg.textContent = text; msg.className = 'msg show ' + kind; msg.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    [...f.querySelectorAll('.bad')].forEach(x => x.classList.remove('bad'));
+    const missing = ['agentCode', 'society', 'ownerPhone', 'rent'].filter(id => !$(id).value.trim());
+    const phone = $('ownerPhone').value.replace(/[\s-]/g, '').replace(/^(\+?91)(?=[6-9]\d{9}$)/, '');
+    if (phone && !/^[6-9]\d{9}$/.test(phone)) missing.push('ownerPhone');
+    if (missing.length) {
+      missing.forEach(id => $(id).classList.add('bad'));
+      $(missing[0]).focus();
+      return say('Please fill the highlighted fields' + (missing.includes('ownerPhone') && phone ? ' — the owner number must be a 10-digit mobile.' : '.'), 'err');
+    }
+
+    const go = $('go'); go.disabled = true;
+    try {
+      const files = [...$('photos').files].slice(0, 30);
+      const photoIds = [];
+      for (let i = 0; i < files.length; i++) {
+        go.textContent = `UPLOADING PHOTO ${i + 1} OF ${files.length}…`;
+        photoIds.push(await run('uploadListingPhoto', await shrink(files[i])));
+      }
+      go.textContent = 'SUBMITTING…';
+      const data = Object.fromEntries(new FormData(f).entries());
+      data.ownerPhone = phone;
+      data.photoIds = photoIds;
+      const res = await run('submitListing', data);
+      f.reset(); $('thumbs').replaceChildren(); showPicked(); toggleFrom();
+      say(`Thank you! Listing submitted${res.code ? ' — reference ' + res.code : ''}. BHP will verify it before it goes live.`, 'ok');
+    } catch (err) {
+      say('Could not submit: ' + err.message + ' Please try again.', 'err');
+    } finally {
+      go.disabled = false; go.textContent = 'SUBMIT LISTING';
+    }
+  });
+</script>
+</body>
+</html>
