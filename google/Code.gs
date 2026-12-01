@@ -217,6 +217,7 @@ function createForm() {
 function setupSocietyQuestion() {
   const form = findForm_();
   if (!form) throw new Error('No form is linked to this spreadsheet.');
+  Logger.log(`  Form: "${form.getTitle()}" — ${form.getEditUrl()}`);
   const items = form.getItems();
   const at = title => items.findIndex(i => norm_(i.getTitle()) === norm_(title));
   let i = at(Q.society);
@@ -254,12 +255,19 @@ function refreshSocietyChoices() {
   return choices.length - 1;
 }
 
-/** The form saved by setup(), else the one sending responses to this spreadsheet. */
+/**
+ * The current listing form: of the forms linked to this spreadsheet (and the one saved by an older setup), the one
+ * that asks the current questions ("Tower – Flat Number"). An old form that is still linked is never picked over it.
+ */
 function findForm_() {
+  const open = f => { try { return f(); } catch (e) { return null; } };
+  const linked = SpreadsheetApp.getActive().getSheets().map(s => s.getFormUrl()).filter(Boolean)
+    .map(url => open(() => FormApp.openByUrl(url))).filter(Boolean);
   const id = PropertiesService.getScriptProperties().getProperty('FORM_ID');
-  try { if (id) return FormApp.openById(id); } catch (e) { /* deleted / no access */ }
-  const src = responsesSheet_();
-  try { return src ? FormApp.openByUrl(src.getFormUrl()) : null; } catch (e) { return null; }
+  const saved = id ? open(() => FormApp.openById(id)) : null;
+  const all = [...linked, saved].filter(Boolean);
+  const isCurrent = f => f.getItems().some(i => norm_(i.getTitle()) === norm_(Q.towerFlat));
+  return all.find(isCurrent) || linked[0] || saved || null;
 }
 
 /** Adds the "Facing" dropdown right after "BHK" if the form doesn't have it yet. */
@@ -516,7 +524,13 @@ function refillBlankEntries() {
   ss.toast(n ? `${n} blank entr${n === 1 ? 'y' : 'ies'} filled in from the form.` : 'No blank entries found.');
 }
 
-function responsesSheet_() { return SpreadsheetApp.getActive().getSheets().find(s => s.getFormUrl()); }
+/** The responses tab of the current form (an old form's responses tab, if still linked, is skipped). */
+function responsesSheet_() {
+  const tabs = SpreadsheetApp.getActive().getSheets().filter(s => s.getFormUrl());
+  const asksCurrent = s => s.getLastColumn() > 0 &&
+    s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].some(h => norm_(h) === norm_(Q.towerFlat));
+  return tabs.find(asksCurrent) || tabs[0];
+}
 
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
